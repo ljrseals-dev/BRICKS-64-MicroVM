@@ -9,6 +9,9 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y ninja-build clang
       - run: cmake --preset asan-ubsan && cmake --build --preset asan-ubsan
       - run: ctest --preset unit
+      - run: cmake -S . -B build/firecracker -G Ninja -DB64_BUILD_FIRECRACKER=ON -DB64_BUILD_GUEST=OFF -DB64_SANITIZE=ON
+      - run: cmake --build build/firecracker
+      - run: ctest --test-dir build/firecracker --output-on-failure -R "^(sys_boundary|firecracker_transport)$"
       - run: bash scripts/verify-kernel.sh --audit-fragments-only
       - run: |
           cmake --preset fuzz && cmake --build --preset fuzz
