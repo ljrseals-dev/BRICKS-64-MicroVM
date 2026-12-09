@@ -2,6 +2,7 @@
 // read-only where possible, signals InitStart, runs the bounded agent
 // handshake, reaps it, and powers off. Workload seeds are not RNG entropy.
 #define _GNU_SOURCE
+#include <errno.h>
 #include <fcntl.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,8 +27,16 @@ int main(void) {
     execve(argv[0], argv, envp);
     _exit(127);
   }
-  int st;
-  while (waitpid(-1, &st, 0) > 0) {}
+  if (pid < 0) return 1;
+  int st = 0;
+  pid_t waited;
+  do {
+    waited = waitpid(pid, &st, 0);
+  } while (waited < 0 && errno == EINTR);
+  if (waited != pid) return 1;
+
+  // The host only accepts this marker after receiving ShutdownAck from the
+  // agent. PID 1 emits it after the agent has actually exited and been reaped.
   marker(0xff);
   sync();
   reboot(RB_POWER_OFF);
