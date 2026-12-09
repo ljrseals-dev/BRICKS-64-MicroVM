@@ -5,8 +5,11 @@ namespace p = brick64::protocol;
 static int fails = 0;
 #define CHECK(c) do { if (!(c)) { std::printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); ++fails; } } while (0)
 
-// Known-answer: CRC32C("123456789") = 0xE3069283
-static_assert(p::crc32c(std::as_bytes(std::span("123456789", 9))) == 0xE3069283u);
+// Known-answer: CRC32C("123456789") = 0xE3069283.
+constexpr std::array<std::byte, 9> kCrcKnownAnswer{
+  std::byte{0x31}, std::byte{0x32}, std::byte{0x33}, std::byte{0x34}, std::byte{0x35},
+  std::byte{0x36}, std::byte{0x37}, std::byte{0x38}, std::byte{0x39}};
+static_assert(p::crc32c(kCrcKnownAnswer) == 0xE3069283u);
 
 int main() {
   std::array<std::byte, p::kMaxFrame> buf{};
