@@ -39,6 +39,13 @@ class RawKvmBackend final : public Backend {
   void* run_ = nullptr;
   std::size_t run_size_ = 0;
   bool kernel_entered_ = false;
+  bool agent_ready_ = false;
+  bool probe_sent_ = false;
+  bool shutdown_sent_ = false;
+  bool shutdown_ack_ = false;
+  std::uint16_t host_message_id_ = 1;
+  std::uint64_t host_tx_sequence_ = 0;
+  std::uint64_t probe_sent_ns_ = 0;
 
   protocol::StreamDecoder rx_{};
   std::array<std::byte, protocol::kMaxFrame> tx_{};

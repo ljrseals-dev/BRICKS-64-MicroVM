@@ -1,4 +1,0 @@
-# Static binaries only. No package manager in the guest.
-b64-init=built-from-source
-b64-guest-agent=built-from-source
-# M8: llm-interpreter=<pinned sha256>

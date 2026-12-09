@@ -19,6 +19,14 @@ int main() {
 
   p::FrameView f; std::size_t used = 0;
   CHECK(p::decode(std::span(buf.data(), n), f, used) == p::Status::Ok && used == n);
+
+  // ShutdownAck is a first-class, validated control message.
+  h.type = static_cast<std::uint16_t>(p::MsgType::ShutdownAck);
+  const auto ack_n = p::encode(h, {}, buf, st);
+  CHECK(st == p::Status::Ok && ack_n == p::kHeaderSize + p::kTrailerSize);
+  CHECK(p::decode(std::span(buf.data(), ack_n), f, used) == p::Status::Ok);
+  CHECK(f.header.type == static_cast<std::uint16_t>(p::MsgType::ShutdownAck));
+  h.type = 3;
   CHECK(f.header.message_id == 7 && f.payload.size() == 5);
   CHECK(std::memcmp(f.payload.data(), msg, 5) == 0);
 

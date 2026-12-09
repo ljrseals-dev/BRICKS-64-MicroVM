@@ -9,11 +9,17 @@
 namespace brick64::vmm {
 
 enum class BootStage : std::uint8_t {
-  VmmStart = 0, KernelEntry = 1, InitStart = 2, AgentReady = 3, Count = 4,
+  VmmStart = 0, KernelEntry = 1, InitStart = 2, AgentReady = 3,
+  ShutdownAck = 4, GuestShutdown = 5, Count = 6,
 };
 
 struct BootTimeline {
   std::array<std::uint64_t, static_cast<std::size_t>(BootStage::Count)> ns{};
+  // Guest timestamps stay in the guest CLOCK_MONOTONIC domain. Never subtract
+  // them from host timestamps; only guest-to-guest deltas are meaningful.
+  std::uint64_t guest_ready_ns = 0;
+  std::uint64_t guest_shutdown_ns = 0;
+  std::uint64_t probe_rtt_ns = 0;
   void mark(BootStage s) noexcept;
 };
 
