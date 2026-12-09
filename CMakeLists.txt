@@ -35,10 +35,16 @@ b64_apply_sanitizers(b64_sys)
 
 # ---- optional Firecracker sibling backend transport ----
 if(B64_BUILD_FIRECRACKER)
+  find_package(Threads REQUIRED)
   add_library(b64_firecracker STATIC
     src/vmm/firecracker/firecracker_client.cpp)
   target_link_libraries(b64_firecracker PUBLIC b64_sys)
   b64_apply_sanitizers(b64_firecracker)
+
+  add_executable(test_firecracker_client tests/integration/test_firecracker_client.cpp)
+  target_link_libraries(test_firecracker_client PRIVATE b64_firecracker Threads::Threads)
+  b64_apply_sanitizers(test_firecracker_client)
+  add_test(NAME firecracker_transport COMMAND test_firecracker_client)
 endif()
 
 # ---- vmm-control ----
@@ -75,6 +81,11 @@ add_executable(test_protocol tests/integration/test_protocol.cpp)
 target_link_libraries(test_protocol PRIVATE b64_protocol)
 b64_apply_sanitizers(test_protocol)
 add_test(NAME protocol COMMAND test_protocol)
+
+add_executable(test_sys tests/integration/test_sys.cpp)
+target_link_libraries(test_sys PRIVATE b64_sys)
+b64_apply_sanitizers(test_sys)
+add_test(NAME sys_boundary COMMAND test_sys)
 
 add_executable(test_config tests/integration/test_config.cpp)
 target_link_libraries(test_config PRIVATE b64_vmm)
