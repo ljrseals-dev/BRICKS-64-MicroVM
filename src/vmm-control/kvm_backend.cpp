@@ -302,18 +302,40 @@ bool RawKvmBackend::handle_io(BootTimeline& tl, bool& stop, RunResult& why) {
 }
 
 RunResult RawKvmBackend::run(std::uint64_t timeout_ms, BootTimeline& tl) {
-  const std::uint64_t deadline = monotonic_ns() + timeout_ms * 1000000ull;
+  // Refuse an uninitialized/partially-created vCPU. create() may fail after
+  // acquiring some KVM resources; the destructor owns their cleanup.
+  if (vcpu_ < 0 || run_ == nullptr || run_size_ < sizeof(kvm_run)) {
+    return RunResult::Fault;
+  }
+
+  // Saturate instead of allowing timeout_ms * 1e6 or start + duration to
+  // wrap. A wrapped deadline would turn a bounded guest run into an
+  // effectively unbounded one.
+  constexpr std::uint64_t kNsPerMs = 1000000ULL;
+  const std::uint64_t start_ns = monotonic_ns();
+  if (start_ns == 0) return RunResult::Fault;
+  const std::uint64_t max_ns = UINT64_MAX;
+  const std::uint64_t duration_ns =
+      timeout_ms > (max_ns - start_ns) / kNsPerMs
+          ? max_ns - start_ns
+          : timeout_ms * kNsPerMs;
+  const std::uint64_t deadline = start_ns + duration_ns;
+
   auto* run = static_cast<kvm_run*>(run_);
   RunResult why = RunResult::Fault;
   bool stop = false;
   while (!stop) {
-    if (monotonic_ns() > deadline) return RunResult::Timeout;
+    const std::uint64_t now_ns = monotonic_ns();
+    if (now_ns == 0) return RunResult::Fault;
+    if (now_ns >= deadline) return RunResult::Timeout;
     if (ioctl(vcpu_, KVM_RUN, 0) < 0) {
       if (errno == EINTR || errno == EAGAIN) continue;
       return RunResult::Fault;
     }
     switch (run->exit_reason) {
-      case KVM_EXIT_IO: handle_io(tl, stop, why); break;
+      case KVM_EXIT_IO:
+        if (!handle_io(tl, stop, why) && !stop) return RunResult::Fault;
+        break;
       case KVM_EXIT_HLT:
         return shutdown_ack_ ? RunResult::GuestHalt : RunResult::ProtocolViolation;
       case KVM_EXIT_SHUTDOWN:
