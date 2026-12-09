@@ -85,7 +85,7 @@ int main(int argc, char** argv) {
 
   const auto r = vm.run(30000, tl);
   if (rep >= 0) {
-    char out[512];
+    char out[1024];
     const auto base = tl.ns[0];
     auto rel = [&](vmm::BootStage s) -> long long {
       const auto v = tl.ns[static_cast<std::size_t>(s)];
@@ -93,10 +93,17 @@ int main(int argc, char** argv) {
     };
     const int len = std::snprintf(out, sizeof(out),
       "{\"result\":\"%s\",\"boot_latency_us\":{\"kernel_entry\":%lld,\"init\":%lld,\"agent_ready\":%lld},"
+      "\"shutdown_latency_us\":%lld,\"probe_rtt_us\":%llu,"
+      "\"guest_clock_ns\":{\"ready\":%llu,\"shutdown_ack\":%llu,\"agent_runtime\":%llu},"
       "\"seccomp_allowlist\":%zu,\"seed\":%llu}\n",
       result_name(r), rel(vmm::BootStage::KernelEntry), rel(vmm::BootStage::InitStart),
-      rel(vmm::BootStage::AgentReady), vmm::vmm_syscall_allowlist().size(),
-      static_cast<unsigned long long>(cfg.seed));
+      rel(vmm::BootStage::AgentReady),
+      rel(vmm::BootStage::GuestShutdown) - rel(vmm::BootStage::ShutdownAck),
+      static_cast<unsigned long long>(tl.probe_rtt_ns / 1000),
+      static_cast<unsigned long long>(tl.guest_ready_ns),
+      static_cast<unsigned long long>(tl.guest_shutdown_ns),
+      static_cast<unsigned long long>(tl.guest_shutdown_ns >= tl.guest_ready_ns ? tl.guest_shutdown_ns - tl.guest_ready_ns : 0),
+      vmm::vmm_syscall_allowlist().size(), static_cast<unsigned long long>(cfg.seed));
     if (len > 0) { ssize_t w = write(rep, out, static_cast<std::size_t>(len)); (void)w; }
   }
   if (r == vmm::RunResult::ProtocolViolation) std::fprintf(stderr, "brick64-vmm: security: protocol violation\n");

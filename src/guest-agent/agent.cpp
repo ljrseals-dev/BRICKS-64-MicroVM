@@ -8,7 +8,7 @@
 #include <cstring>
 #include <fcntl.h>
 #include <sys/io.h>
-#include <sys/reboot.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "brick64/protocol/frame.hpp"
@@ -24,12 +24,28 @@ std::array<std::byte, 512> g_chunk{};
 p::StreamDecoder g_rx{};
 std::uint64_t g_tx_seq = 0;
 
-void tx(p::MsgType t, std::uint16_t id, std::span<const std::byte> payload) {
+std::uint64_t guest_monotonic_ns() {
+  timespec ts{};
+  if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0;
+  return static_cast<std::uint64_t>(ts.tv_sec) * 1000000000ull +
+         static_cast<std::uint64_t>(ts.tv_nsec);
+}
+
+std::array<std::byte, 8> encode_u64(std::uint64_t value) {
+  std::array<std::byte, 8> out{};
+  for (std::size_t i = 0; i < out.size(); ++i)
+    out[i] = std::byte((value >> (56u - static_cast<unsigned>(i) * 8u)) & 0xffu);
+  return out;
+}
+
+bool tx(p::MsgType t, std::uint16_t id, std::span<const std::byte> payload) {
   p::Header h; h.type = static_cast<std::uint16_t>(t); h.message_id = id;
   h.flags = 1; h.sequence = g_tx_seq++;
   p::Status st{};
   const std::size_t n = p::encode(h, payload, g_tx, st);
+  if (st != p::Status::Ok || n == 0) return false;
   for (std::size_t i = 0; i < n; ++i) outb(static_cast<unsigned char>(g_tx[i]), kCom2);
+  return true;
 }
 
 std::size_t rx_chunk() {
@@ -47,7 +63,8 @@ void fail(std::uint16_t id, p::Status s) {
 int main() {
   if (ioperm(kCom2, 8, 1) != 0 || ioperm(kMarker, 1, 1) != 0) return 1;
   outb(3, kMarker);                                     // AgentReady marker
-  tx(p::MsgType::Ready, 0, {});
+  const auto ready_time = encode_u64(guest_monotonic_ns());
+  if (!tx(p::MsgType::Ready, 0, ready_time)) return 2;
   // ---- no allocation past this point ----
   for (;;) {
     const std::size_t n = rx_chunk();
@@ -58,7 +75,14 @@ int main() {
     while ((s = g_rx.next(f)) == p::Status::Ok) {
       switch (static_cast<p::MsgType>(f.header.type)) {
         case p::MsgType::Ping: tx(p::MsgType::Pong, f.header.message_id, f.payload); break;
-        case p::MsgType::Shutdown: sync(); outb(0xff, kMarker); reboot(RB_POWER_OFF); return 0;
+        case p::MsgType::Shutdown: {
+          if (!f.payload.empty()) { fail(f.header.message_id, p::Status::BadFlags); break; }
+          const auto shutdown_time = encode_u64(guest_monotonic_ns());
+          // PID 1 reaps this process and performs the final guest power-off.
+          // The ACK is written first so the host can distinguish a clean
+          // protocol shutdown from a timeout or guest crash.
+          return tx(p::MsgType::ShutdownAck, f.header.message_id, shutdown_time) ? 0 : 3;
+        }
         case p::MsgType::Exec: {
           // M8 hook: the LLM interpreter is launched by init, not by the
           // agent. Exec only acknowledges; the payload is never a path.
@@ -71,7 +95,5 @@ int main() {
     }
     if (s != p::Status::NeedMore) { fail(0, s); break; }   // fail closed
   }
-  outb(0xff, kMarker);
-  reboot(RB_POWER_OFF);
   return 1;
 }

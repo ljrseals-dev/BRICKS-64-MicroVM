@@ -14,7 +14,9 @@ All integers big-endian. Header 24 bytes, trailer 4 bytes.
 | 24 | N | payload | opaque bytes, never a path |
 | 24+N | 4 | crc32c | Castagnoli over bytes [0, 24+N) |
 
-Types: 1 Hello · 2 Ready · 3 Ping · 4 Pong · 5 Exec · 6 Result · 7 Error · 8 Shutdown.
+Types: 1 Hello · 2 Ready · 3 Ping · 4 Pong · 5 Exec · 6 Result · 7 Error · 8 Shutdown · 9 ShutdownAck.
+
+Shutdown lifecycle: guest sends `Ready` with an 8-byte big-endian guest `CLOCK_MONOTONIC` timestamp; host sends `Ping` with an 8-byte host timestamp; guest echoes it in `Pong`; host then sends `Shutdown`; guest replies `ShutdownAck` with its guest monotonic timestamp and exits. Guest PID 1 reaps the agent and powers off. The host accepts the shutdown marker / KVM shutdown only after a valid `ShutdownAck`. Host and guest clock values are separate domains: compare only within each domain; use host timestamps for end-to-end latency.
 
 Buffers: the stream decoder holds at most 2 × 16412 bytes. Overflow, a bad
 frame, or a bad sequence **poisons** the stream; there is no resync. The host

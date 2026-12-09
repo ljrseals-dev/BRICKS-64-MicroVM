@@ -5,8 +5,11 @@ namespace p = brick64::protocol;
 static int fails = 0;
 #define CHECK(c) do { if (!(c)) { std::printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); ++fails; } } while (0)
 
-// Known-answer: CRC32C("123456789") = 0xE3069283
-static_assert(p::crc32c(std::as_bytes(std::span("123456789", 9))) == 0xE3069283u);
+// Known-answer: CRC32C("123456789") = 0xE3069283.
+constexpr std::array<std::byte, 9> kCrcKnownAnswer{
+  std::byte{0x31}, std::byte{0x32}, std::byte{0x33}, std::byte{0x34}, std::byte{0x35},
+  std::byte{0x36}, std::byte{0x37}, std::byte{0x38}, std::byte{0x39}};
+static_assert(p::crc32c(kCrcKnownAnswer) == 0xE3069283u);
 
 int main() {
   std::array<std::byte, p::kMaxFrame> buf{};
@@ -19,8 +22,18 @@ int main() {
 
   p::FrameView f; std::size_t used = 0;
   CHECK(p::decode(std::span(buf.data(), n), f, used) == p::Status::Ok && used == n);
+
   CHECK(f.header.message_id == 7 && f.payload.size() == 5);
   CHECK(std::memcmp(f.payload.data(), msg, 5) == 0);
+
+  // ShutdownAck is a first-class, validated control message.
+  h.type = static_cast<std::uint16_t>(p::MsgType::ShutdownAck);
+  std::array<std::byte, p::kMaxFrame> ack_buf{};
+  const auto ack_n = p::encode(h, {}, ack_buf, st);
+  CHECK(st == p::Status::Ok && ack_n == p::kHeaderSize + p::kTrailerSize);
+  CHECK(p::decode(std::span(ack_buf.data(), ack_n), f, used) == p::Status::Ok);
+  CHECK(f.header.type == static_cast<std::uint16_t>(p::MsgType::ShutdownAck));
+  h.type = 3;
 
   for (std::size_t k = 0; k < n; ++k)                               // every truncation
     CHECK(p::decode(std::span(buf.data(), k), f, used) == p::Status::NeedMore || k >= p::kHeaderSize);

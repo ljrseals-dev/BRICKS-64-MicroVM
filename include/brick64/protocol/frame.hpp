@@ -18,8 +18,9 @@ inline constexpr std::uint16_t kFlagsAllowed = 0x0001;   // bit0: FINAL
 
 enum class MsgType : std::uint16_t {
   Hello = 1, Ready = 2, Ping = 3, Pong = 4, Exec = 5, Result = 6, Error = 7, Shutdown = 8,
+  ShutdownAck = 9,
 };
-inline constexpr std::uint16_t kMaxType = 8;
+inline constexpr std::uint16_t kMaxType = 9;
 
 enum class Status : std::uint8_t {
   Ok, NeedMore, BadMagic, BadVersion, BadType, BadFlags, TooLarge, BadChecksum,
