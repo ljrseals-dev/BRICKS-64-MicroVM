@@ -1,0 +1,7 @@
+# Pinned upstream kernels. sha256 is of the .tar.xz; signature checked with
+# the offline keyring at kernel/manifests/keyring.gpg (operator-provisioned).
+# Fill these in deliberately. build-kernel.sh refuses to run with a placeholder.
+lts.version=6.12.PIN_REQUIRED
+lts.sha256=PIN_REQUIRED
+mainline.version=PIN_REQUIRED
+mainline.sha256=PIN_REQUIRED

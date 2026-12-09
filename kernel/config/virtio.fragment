@@ -1,0 +1,7 @@
+CONFIG_HYPERVISOR_GUEST=y
+CONFIG_PARAVIRT=y
+CONFIG_KVM_GUEST=y
+# Raw-KVM backend v0.1 uses port I/O only (COM1 console, COM2 agent).
+# The VIRTIO_* options below are pre-audited for the Firecracker backend (M5+)
+# and are enabled via kernel/config/profiles/firecracker.fragment, not here.
+CONFIG_VIRTIO_MENU=n

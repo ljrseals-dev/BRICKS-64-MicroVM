@@ -1,0 +1,22 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {"name": "release", "generator": "Ninja", "binaryDir": "build/release",
+     "cacheVariables": {"CMAKE_BUILD_TYPE": "Release"}},
+    {"name": "asan-ubsan", "generator": "Ninja", "binaryDir": "build/asan",
+     "cacheVariables": {"CMAKE_BUILD_TYPE": "RelWithDebInfo", "B64_SANITIZE": "ON"}},
+    {"name": "fuzz", "generator": "Ninja", "binaryDir": "build/fuzz",
+     "cacheVariables": {"CMAKE_BUILD_TYPE": "RelWithDebInfo", "CMAKE_CXX_COMPILER": "clang++",
+                        "CMAKE_C_COMPILER": "clang", "B64_FUZZ": "ON", "B64_SANITIZE": "ON"}}
+  ],
+  "buildPresets": [
+    {"name": "release", "configurePreset": "release"},
+    {"name": "asan-ubsan", "configurePreset": "asan-ubsan"},
+    {"name": "fuzz", "configurePreset": "fuzz"}
+  ],
+  "testPresets": [
+    {"name": "unit", "configurePreset": "asan-ubsan",
+     "filter": {"exclude": {"label": "kvm"}}, "output": {"outputOnFailure": true}},
+    {"name": "full", "configurePreset": "release", "output": {"outputOnFailure": true}}
+  ]
+}

@@ -1,0 +1,5 @@
+build/
+kernel/sources/
+*.cpio.zst
+crash-*
+leak-*

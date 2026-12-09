@@ -1,0 +1,19 @@
+name: microvm-proof
+on: [push, pull_request]
+permissions: { contents: read }
+jobs:
+  unit-and-fuzz:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build clang
+      - run: cmake --preset asan-ubsan && cmake --build --preset asan-ubsan
+      - run: ctest --preset unit
+      - run: scripts/verify-kernel.sh --audit-fragments-only
+      - run: |
+          cmake --preset fuzz && cmake --build --preset fuzz
+          for f in vsock_parser_fuzz protocol_fuzz config_loader_fuzz; do
+            build/fuzz/$f -max_total_time=60 -timeout=5
+          done
+  # Full KVM proof gate runs on a self-hosted runner with /dev/kvm:
+  # kvm-gate: { runs-on: [self-hosted, kvm], steps: [checkout, run: scripts/proof-gate.sh] }

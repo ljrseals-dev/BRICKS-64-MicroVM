@@ -1,0 +1,3 @@
+gcc=PIN_REQUIRED
+binutils=PIN_REQUIRED
+make=PIN_REQUIRED
