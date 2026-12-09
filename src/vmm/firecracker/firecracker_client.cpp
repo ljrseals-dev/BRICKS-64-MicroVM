@@ -133,6 +133,7 @@ std::error_code parse_response(std::string& raw, HttpResponse& out) {
     }
     auto value = line.substr(colon + 1U);
     while (!value.empty() && (value.front() == ' ' || value.front() == '\t')) value.remove_prefix(1);
+    while (!value.empty() && (value.back() == ' ' || value.back() == '\t')) value.remove_suffix(1);
     if (name == "transfer-encoding") return std::make_error_code(std::errc::not_supported);
     if (name == "content-length") {
       std::size_t parsed = 0;
@@ -229,7 +230,6 @@ std::error_code FirecrackerClient::read_response_bounded(
     const auto chunk = static_cast<std::size_t>(n);
     if (chunk > max_bytes - raw.size()) return std::make_error_code(std::errc::file_too_large);
     raw.append(buf.data(), chunk);
-    if (raw.size() == max_bytes) return std::make_error_code(std::errc::file_too_large);
   }
   return parse_response(raw, out_resp);
 }
