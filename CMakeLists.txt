@@ -71,15 +71,15 @@ b64_apply_sanitizers(test_seccomp)
 add_test(NAME seccomp_kills_disallowed COMMAND test_seccomp)
 
 add_test(NAME kernel_config_audit
-  COMMAND ${CMAKE_SOURCE_DIR}/scripts/verify-kernel.sh --audit-fragments-only)
+  COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/verify-kernel.sh --audit-fragments-only)
 add_test(NAME determinism
-  COMMAND ${CMAKE_SOURCE_DIR}/tests/determinism/run-determinism.sh 5)
+  COMMAND bash ${CMAKE_SOURCE_DIR}/tests/determinism/run-determinism.sh 5)
 set_tests_properties(determinism PROPERTIES LABELS "kvm" SKIP_RETURN_CODE 77)
 add_test(NAME abi_contract
-  COMMAND ${CMAKE_SOURCE_DIR}/tests/abi/run-abi.sh)
+  COMMAND bash ${CMAKE_SOURCE_DIR}/tests/abi/run-abi.sh)
 set_tests_properties(abi_contract PROPERTIES LABELS "kvm" SKIP_RETURN_CODE 77)
 add_test(NAME upgrade_matrix
-  COMMAND ${CMAKE_SOURCE_DIR}/scripts/proof-gate.sh --matrix)
+  COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/proof-gate.sh --matrix)
 set_tests_properties(upgrade_matrix PROPERTIES LABELS "kvm;matrix" SKIP_RETURN_CODE 77)
 
 b64_add_fuzzers()
