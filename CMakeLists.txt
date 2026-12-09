@@ -67,6 +67,7 @@ add_test(NAME config COMMAND test_config)
 
 add_executable(test_seccomp tests/isolation/test_seccomp.cpp)
 target_link_libraries(test_seccomp PRIVATE b64_vmm)
+b64_apply_sanitizers(test_seccomp)
 add_test(NAME seccomp_kills_disallowed COMMAND test_seccomp)
 
 add_test(NAME kernel_config_audit
