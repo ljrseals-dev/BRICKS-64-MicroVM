@@ -168,8 +168,10 @@ bool RawKvmBackend::setup_vcpu() {
   auto* cpuid = reinterpret_cast<kvm_cpuid2*>(cpuid_buf);
   cpuid->nent = 100;
   if (ioctl(kvm_, KVM_GET_SUPPORTED_CPUID, cpuid) < 0) return false;
+  auto entries = std::span<kvm_cpuid_entry2>(
+      reinterpret_cast<kvm_cpuid_entry2*>(cpuid_buf + sizeof(kvm_cpuid2)), cpuid->nent);
   for (std::uint32_t i = 0; i < cpuid->nent; ++i) {
-    auto& e = cpuid->entries[i];
+    auto& e = entries[i];
     if (e.function == 1) e.ecx &= ~(1u << 30);         // hide RDRAND (controlled entropy)
     if (e.function == 7 && e.index == 0) e.ebx &= ~(1u << 18);  // hide RDSEED
   }
