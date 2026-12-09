@@ -312,7 +312,8 @@ RunResult RawKvmBackend::run(std::uint64_t timeout_ms, BootTimeline& tl) {
     }
     switch (run->exit_reason) {
       case KVM_EXIT_IO: handle_io(tl, stop, why); break;
-      case KVM_EXIT_HLT: return RunResult::GuestHalt;
+      case KVM_EXIT_HLT:
+        return shutdown_ack_ ? RunResult::GuestHalt : RunResult::ProtocolViolation;
       case KVM_EXIT_SHUTDOWN:
         if (!shutdown_ack_) return RunResult::ProtocolViolation;
         tl.mark(BootStage::GuestShutdown);
