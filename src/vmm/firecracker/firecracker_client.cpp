@@ -4,6 +4,7 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#include <chrono>
 #include <limits>
 #include <poll.h>
 #include <sys/socket.h>
@@ -66,10 +67,14 @@ std::string json_escape(std::string_view input) {
   return out;
 }
 
-std::error_code wait_fd(int fd, short events) noexcept {
+std::error_code wait_fd(int fd, short events, std::chrono::steady_clock::time_point deadline) noexcept {
   struct pollfd pfd {fd, events, 0};
   for (;;) {
-    const int rc = ::poll(&pfd, 1, kIoTimeoutMs);
+    const auto now = std::chrono::steady_clock::now();
+    if (now >= deadline) return std::make_error_code(std::errc::timed_out);
+    const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
+    const int timeout = remaining > kIoTimeoutMs ? kIoTimeoutMs : static_cast<int>(remaining);
+    const int rc = ::poll(&pfd, 1, timeout);
     if (rc > 0) {
       if ((pfd.revents & (POLLERR | POLLHUP | POLLNVAL)) != 0 &&
           (pfd.revents & events) == 0) {
@@ -155,7 +160,7 @@ FirecrackerClient::FirecrackerClient(std::string socket_path, uid_t expected_pee
     : socket_path_(std::move(socket_path)),
       expected_peer_uid_(expected_peer_uid == static_cast<uid_t>(-1) ? ::geteuid() : expected_peer_uid) {}
 
-std::error_code FirecrackerClient::connect_unix(sys::UniqueFd& out_fd) const noexcept {
+std::error_code FirecrackerClient::connect_unix(sys::UniqueFd& out_fd, std::chrono::steady_clock::time_point deadline) const noexcept {
   out_fd.reset();
   struct sockaddr_un addr {};
   if (socket_path_.empty() || socket_path_.size() >= sizeof(addr.sun_path)) {
@@ -171,7 +176,7 @@ std::error_code FirecrackerClient::connect_unix(sys::UniqueFd& out_fd) const noe
   const auto length = static_cast<socklen_t>(offsetof(sockaddr_un, sun_path) + socket_path_.size() + 1U);
   if (::connect(candidate.get(), reinterpret_cast<const sockaddr*>(&addr), length) != 0) {
     if (errno != EINPROGRESS) return errno_error();
-    if (auto ec = wait_fd(candidate.get(), POLLOUT)) return ec;
+    if (auto ec = wait_fd(candidate.get(), POLLOUT, deadline)) return ec;
     int socket_error = 0;
     socklen_t error_len = static_cast<socklen_t>(sizeof(socket_error));
     if (::getsockopt(candidate.get(), SOL_SOCKET, SO_ERROR, &socket_error, &error_len) != 0) return errno_error();
@@ -186,14 +191,14 @@ std::error_code FirecrackerClient::connect_unix(sys::UniqueFd& out_fd) const noe
   return {};
 }
 
-std::error_code FirecrackerClient::write_all(int fd, std::string_view data) noexcept {
+std::error_code FirecrackerClient::write_all(int fd, std::string_view data, std::chrono::steady_clock::time_point deadline) noexcept {
   std::size_t sent = 0;
   while (sent < data.size()) {
     const ssize_t n = ::send(fd, data.data() + sent, data.size() - sent, MSG_NOSIGNAL);
     if (n < 0) {
       if (errno == EINTR) continue;
       if (errno == EAGAIN || errno == EWOULDBLOCK) {
-        if (auto ec = wait_fd(fd, POLLOUT)) return ec;
+        if (auto ec = wait_fd(fd, POLLOUT, deadline)) return ec;
         continue;
       }
       return errno_error();
@@ -205,7 +210,7 @@ std::error_code FirecrackerClient::write_all(int fd, std::string_view data) noex
 }
 
 std::error_code FirecrackerClient::read_response_bounded(
-    int fd, std::size_t max_bytes, HttpResponse& out_resp) {
+    int fd, std::size_t max_bytes, HttpResponse& out_resp, std::chrono::steady_clock::time_point deadline) {
   out_resp = {};
   std::string raw;
   raw.reserve(4096U);
@@ -216,7 +221,7 @@ std::error_code FirecrackerClient::read_response_bounded(
     if (n < 0) {
       if (errno == EINTR) continue;
       if (errno == EAGAIN || errno == EWOULDBLOCK) {
-        if (auto ec = wait_fd(fd, POLLIN)) return ec;
+        if (auto ec = wait_fd(fd, POLLIN, deadline)) return ec;
         continue;
       }
       return errno_error();
@@ -224,21 +229,6 @@ std::error_code FirecrackerClient::read_response_bounded(
     const auto chunk = static_cast<std::size_t>(n);
     if (chunk > max_bytes - raw.size()) return std::make_error_code(std::errc::file_too_large);
     raw.append(buf.data(), chunk);
-    const auto split = raw.find("\r\n\r\n");
-    if (split != std::string::npos && split <= kMaxHeaderBytes) {
-      const auto header_view = std::string_view(raw.data(), split);
-      const auto key = header_view.find("\r\ncontent-length:");
-      if (key != std::string_view::npos) {
-        const auto value_start = key + 17U;
-        const auto end = header_view.find("\r\n", value_start);
-        std::size_t expected = 0;
-        if (!parse_decimal(header_view.substr(value_start, end == std::string_view::npos ? header_view.size() - value_start : end - value_start), expected) ||
-            expected > max_bytes || raw.size() > split + 4U + expected) {
-          return std::make_error_code(std::errc::protocol_error);
-        }
-        if (raw.size() == split + 4U + expected) break;
-      }
-    }
     if (raw.size() == max_bytes) return std::make_error_code(std::errc::file_too_large);
   }
   return parse_response(raw, out_resp);
@@ -254,8 +244,9 @@ std::error_code FirecrackerClient::send_request(
     return std::make_error_code(std::errc::invalid_argument);
   }
 
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(kIoTimeoutMs);
   sys::UniqueFd sock;
-  if (auto ec = connect_unix(sock)) return ec;
+  if (auto ec = connect_unix(sock, deadline)) return ec;
 
   char header[512]{};
   const int count = std::snprintf(header, sizeof(header),
@@ -268,8 +259,8 @@ std::error_code FirecrackerClient::send_request(
   }
   std::string request(header, static_cast<std::size_t>(count));
   request.append(json_body);
-  if (auto ec = write_all(sock.get(), request)) return ec;
-  return read_response_bounded(sock.get(), kMaxResponseBytes, out_resp);
+  if (auto ec = write_all(sock.get(), request, deadline)) return ec;
+  return read_response_bounded(sock.get(), kMaxResponseBytes, out_resp, deadline);
 }
 
 std::error_code FirecrackerClient::put_machine_config(const MachineConfig& cfg, HttpResponse& out_resp) const {
