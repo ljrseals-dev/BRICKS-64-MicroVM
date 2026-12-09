@@ -9,6 +9,7 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 option(B64_SANITIZE "Build with ASan+UBSan" OFF)
 option(B64_FUZZ "Build libFuzzer harnesses (clang only)" OFF)
 option(B64_BUILD_GUEST "Build static guest-agent and init" ON)
+option(B64_BUILD_FIRECRACKER "Build the optional Firecracker API transport" OFF)
 
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_SOURCE_DIR}/CMake)
 include(Sanitizers)
@@ -25,13 +26,34 @@ add_compile_options(-Wall -Wextra -Werror -Wconversion -Wshadow -Wpedantic
 add_library(b64_protocol INTERFACE)
 target_include_directories(b64_protocol INTERFACE ${CMAKE_SOURCE_DIR}/include)
 
+# ---- shared host POSIX boundary ----
+add_library(b64_sys STATIC
+  src/sys/unique_fd.cpp
+  src/sys/monotonic_clock.cpp)
+target_link_libraries(b64_sys PUBLIC b64_protocol)
+b64_apply_sanitizers(b64_sys)
+
+# ---- optional Firecracker sibling backend transport ----
+if(B64_BUILD_FIRECRACKER)
+  find_package(Threads REQUIRED)
+  add_library(b64_firecracker STATIC
+    src/vmm/firecracker/firecracker_client.cpp)
+  target_link_libraries(b64_firecracker PUBLIC b64_sys)
+  b64_apply_sanitizers(b64_firecracker)
+
+  add_executable(test_firecracker_client tests/integration/test_firecracker_client.cpp)
+  target_link_libraries(test_firecracker_client PRIVATE b64_firecracker Threads::Threads)
+  b64_apply_sanitizers(test_firecracker_client)
+  add_test(NAME firecracker_transport COMMAND test_firecracker_client)
+endif()
+
 # ---- vmm-control ----
 add_library(b64_vmm STATIC
   src/vmm-control/config.cpp
   src/vmm-control/kvm_backend.cpp
   src/vmm-control/jailer.cpp
   src/vmm-control/seccomp.cpp)
-target_link_libraries(b64_vmm PUBLIC b64_protocol)
+target_link_libraries(b64_vmm PUBLIC b64_protocol b64_sys)
 b64_apply_sanitizers(b64_vmm)
 
 add_executable(brick64-vmm src/vmm-control/main.cpp)
@@ -59,6 +81,11 @@ add_executable(test_protocol tests/integration/test_protocol.cpp)
 target_link_libraries(test_protocol PRIVATE b64_protocol)
 b64_apply_sanitizers(test_protocol)
 add_test(NAME protocol COMMAND test_protocol)
+
+add_executable(test_sys tests/integration/test_sys.cpp)
+target_link_libraries(test_sys PRIVATE b64_sys)
+b64_apply_sanitizers(test_sys)
+add_test(NAME sys_boundary COMMAND test_sys)
 
 add_executable(test_config tests/integration/test_config.cpp)
 target_link_libraries(test_config PRIVATE b64_vmm)
