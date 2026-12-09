@@ -165,7 +165,7 @@ std::error_code FirecrackerClient::connect_unix(sys::UniqueFd& out_fd, std::chro
   out_fd.reset();
   struct sockaddr_un addr {};
   if (socket_path_.empty() || socket_path_.front() != '/' ||
-      socket_path_.find('\\0') != std::string::npos ||
+      socket_path_.find('\0') != std::string::npos ||
       socket_path_.size() >= sizeof(addr.sun_path)) {
     return std::make_error_code(std::errc::filename_too_long);
   }
