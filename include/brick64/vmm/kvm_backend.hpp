@@ -50,7 +50,6 @@ class RawKvmBackend final : public Backend {
   protocol::StreamDecoder rx_{};
   std::array<std::byte, protocol::kMaxFrame> tx_{};
   std::size_t tx_len_ = 0, tx_pos_ = 0;
-  bool tx_irq_pending_ = false;
 };
 
 }  // namespace brick64::vmm
