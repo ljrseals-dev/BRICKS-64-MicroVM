@@ -50,7 +50,8 @@ class FirecrackerClient final {
   [[nodiscard]] std::error_code connect_unix(sys::UniqueFd& out_fd, std::chrono::steady_clock::time_point deadline) const noexcept;
   [[nodiscard]] static std::error_code write_all(int fd, std::string_view data, std::chrono::steady_clock::time_point deadline) noexcept;
   [[nodiscard]] static std::error_code read_response_bounded(
-      int fd, std::size_t max_bytes, HttpResponse& out_resp,\n      std::chrono::steady_clock::time_point deadline);
+      int fd, std::size_t max_bytes, HttpResponse& out_resp,
+      std::chrono::steady_clock::time_point deadline);
 };
 
 }  // namespace bricks64::vmm
