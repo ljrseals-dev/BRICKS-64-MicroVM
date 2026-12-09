@@ -164,7 +164,9 @@ FirecrackerClient::FirecrackerClient(std::string socket_path, uid_t expected_pee
 std::error_code FirecrackerClient::connect_unix(sys::UniqueFd& out_fd, std::chrono::steady_clock::time_point deadline) const noexcept {
   out_fd.reset();
   struct sockaddr_un addr {};
-  if (socket_path_.empty() || socket_path_.size() >= sizeof(addr.sun_path)) {
+  if (socket_path_.empty() || socket_path_.front() != '/' ||
+      socket_path_.find('\\0') != std::string::npos ||
+      socket_path_.size() >= sizeof(addr.sun_path)) {
     return std::make_error_code(std::errc::filename_too_long);
   }
   addr.sun_family = AF_UNIX;
@@ -176,7 +178,7 @@ std::error_code FirecrackerClient::connect_unix(sys::UniqueFd& out_fd, std::chro
   sys::UniqueFd candidate{raw};
   const auto length = static_cast<socklen_t>(offsetof(sockaddr_un, sun_path) + socket_path_.size() + 1U);
   if (::connect(candidate.get(), reinterpret_cast<const sockaddr*>(&addr), length) != 0) {
-    if (errno != EINPROGRESS) return errno_error();
+    if (errno != EINPROGRESS && errno != EAGAIN && errno != EINTR) return errno_error();
     if (auto ec = wait_fd(candidate.get(), POLLOUT, deadline)) return ec;
     int socket_error = 0;
     socklen_t error_len = static_cast<socklen_t>(sizeof(socket_error));
