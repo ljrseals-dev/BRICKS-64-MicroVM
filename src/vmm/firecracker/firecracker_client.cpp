@@ -157,10 +157,10 @@ FirecrackerClient::FirecrackerClient(std::string socket_path, uid_t expected_pee
 
 std::error_code FirecrackerClient::connect_unix(sys::UniqueFd& out_fd) const noexcept {
   out_fd.reset();
-  if (socket_path_.empty() || socket_path_.size() >= sizeof(sockaddr_un::sun_path)) {
+  struct sockaddr_un addr {};
+  if (socket_path_.empty() || socket_path_.size() >= sizeof(addr.sun_path)) {
     return std::make_error_code(std::errc::filename_too_long);
   }
-  struct sockaddr_un addr {};
   addr.sun_family = AF_UNIX;
   std::memcpy(addr.sun_path, socket_path_.data(), socket_path_.size());
   addr.sun_path[socket_path_.size()] = '\0';
