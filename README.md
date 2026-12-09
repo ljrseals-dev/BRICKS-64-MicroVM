@@ -1,4 +1,4 @@
-# BRICK-64-MicroVM
+# BRICKS-64-MicroVM
 
 Isolated Linux microVM runtime for the BRICK-64 LLM interpreter / tensor
 workload. Child project of [`ljrseals-dev/Bricks-64`](https://github.com/ljrseals-dev/Bricks-64)
